@@ -1,9 +1,12 @@
 name: Release
 
-# A tag v<version> (v0.1.0-alpha.1, v0.2.0) builds, tests and publishes Konta.EFactura at that
-# version to GitHub Packages, with the repository's own token: there is no secret to keep. When the
-# NUGET_API_KEY secret is set, the same package also goes to nuget.org, where anybody can restore it
-# without a GitHub account. A version, once published, is never published again.
+# A tag v<version> (v0.1.0-alpha.2, v0.2.0) builds, tests and publishes Konta.EFactura at that
+# version to GitHub Packages, with the repository's own token, and to nuget.org, where anybody can
+# restore it without a GitHub account. nuget.org is reached by trusted publishing: its policy for
+# this repository and this file (owner konta.md, package Konta.EFactura) trades the run's GitHub
+# OIDC token for an API key valid one hour, so there is no secret to keep. A version, once
+# published, is never published again. Tag a commit whose message has no [skip ci], or GitHub
+# skips the run.
 
 on:
   push:
@@ -12,6 +15,7 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 env:
   DOTNET_NOLOGO: "true"
@@ -20,8 +24,6 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    env:
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -49,9 +51,14 @@ jobs:
           --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
           --api-key "${{ secrets.GITHUB_TOKEN }}"
 
+      - name: Sign in to nuget.org (trusted publishing)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: konta.md
+
       - name: Publish to nuget.org
-        if: env.NUGET_API_KEY != ''
         run: >
           dotnet nuget push "out/*.nupkg"
           --source "https://api.nuget.org/v3/index.json"
-          --api-key "$NUGET_API_KEY"
+          --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}"
