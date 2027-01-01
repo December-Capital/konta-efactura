@@ -127,6 +127,21 @@ public sealed class DocumentReaderTests
     }
 
     [Fact]
+    public void Reads_what_a_row_says_in_other_information_where_the_reverse_charge_mention_stands()
+    {
+        // A row under reverse charge as the Regulation's pct. 36^2 has it: "-" for the rate, no
+        // VAT, and the mention in OtherInfo. The reader keeps both as written and decides nothing.
+        var xml = XElement.Parse(Fixture("received-signed.xml"));
+        var row = xml.Descendants("Row").Last();
+        row.SetAttributeValue("OtherInfo", " Taxare inversă ");
+
+        var document = InvoiceDocumentReader.Read(xml.ToString());
+
+        Assert.Equal(("-", "Taxare inversă"), (document.Lines[^1].VatCode, document.Lines[^1].OtherInfo));
+        Assert.All(document.Lines.Take(document.Lines.Count - 1), line => Assert.Null(line.OtherInfo));
+    }
+
+    [Fact]
     public void Rows_of_both_formats_in_one_document_are_refused()
     {
         var older = XElement.Parse(Fixture("received-older.xml"));

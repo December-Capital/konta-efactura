@@ -29,6 +29,10 @@ public sealed record EFacturaParty(
 /// </param>
 /// <param name="Vat">The row's VAT, as the issuer computed it.</param>
 /// <param name="TotalWithVat">The row with VAT.</param>
+/// <param name="OtherInfo">
+/// The row's "Altă informație" (column 10.9) as written, where the issuer writes the „Taxare
+/// inversă” mention beside a <c>-</c> for the rate (the Regulation's pct. 36^2). Null when empty.
+/// </param>
 public sealed record EFacturaDocumentLine(
     string? Code,
     string Name,
@@ -38,7 +42,8 @@ public sealed record EFacturaDocumentLine(
     decimal TotalWithoutVat,
     string? VatCode,
     decimal Vat,
-    decimal TotalWithVat);
+    decimal TotalWithVat,
+    string? OtherInfo = null);
 
 /// <summary>
 /// One fiscal invoice read back from the platform's XML (<c>GetInvoicesBySeriaNumber</c>,
@@ -221,7 +226,8 @@ public static class InvoiceDocumentReader
             Amount(Required("TotalPriceWithoutTVA"), "TotalPriceWithoutTVA"),
             Required("TVA"),
             Amount(Required("TotalTVA"), "TotalTVA"),
-            Amount(Required("TotalPrice"), "TotalPrice"));
+            Amount(Required("TotalPrice"), "TotalPrice"),
+            Text(row.Attribute("OtherInfo")?.Value));
     }
 
     /// <summary>

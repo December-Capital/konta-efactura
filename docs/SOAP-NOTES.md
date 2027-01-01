@@ -167,6 +167,11 @@ generated contract and the WSDL disagree on the operations or on any member of a
 - [ ] Exact fault types. The guide names `AuthenticationFailedException`; none has been seen yet:
       wrong passwords and server errors come as HTML pages, refusals as per-invoice statuses.
 - [ ] Throttling and batch limits for `PostInvoices`.
+- [ ] A row under reverse charge from a VAT payer's API user: whether the service takes `TVA="-"`
+      with `TotalTVA="0.00"` and the mention in `OtherInfo` (the Regulation's pct. 36^2, SFS Order
+      121/2026), what the web interface then shows in columns 10.6, 10.7 and 10.9, and whether a
+      signed one comes back with the same row. `TVA="-"` crashed the service for an issuer outside
+      VAT (2026-10-18); a VAT payer's was never sent. One `Test` call first.
 - [ ] Back-dating window. A limit is reported; confirm the exact number of days. At signing it is
       none: a draft issued on an earlier day is refused (2026-10-27, below).
 - [x] Whether `GetTaxpayersInfo` is usable for general IDNO validation, or only for counterparties
