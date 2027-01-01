@@ -110,8 +110,9 @@ public static class InvoiceXml
         return party;
     }
 
-    private static XElement Row(InvoiceLine line) =>
-        new(
+    private static XElement Row(InvoiceLine line)
+    {
+        var row = new XElement(
             "Row",
             new XAttribute("Code", line.Code),
             new XAttribute("Name", line.Name),
@@ -120,10 +121,19 @@ public static class InvoiceXml
             new XAttribute("UnitPriceWithoutTVA", Decimal(line.UnitPriceWithoutVat)),
             new XAttribute("TotalPriceWithoutTVA", Decimal(line.TotalWithoutVat)),
 
-            // Whole-number percentage: 20, not 0.20.
-            new XAttribute("TVA", line.VatPercent.ToString("0.####", Wire)),
+            // Whole-number percentage: 20, not 0.20. Under reverse charge no rate at all: the sign
+            // the Regulation's pct. 36^2 gives, with no VAT and the value as the total.
+            new XAttribute("TVA", line.ReverseCharge ? InvoiceLine.NoRate : line.VatPercent.ToString("0.####", Wire)),
             new XAttribute("TotalTVA", Decimal(line.VatAmount)),
             new XAttribute("TotalPrice", Decimal(line.TotalWithVat)));
+
+        if (!string.IsNullOrWhiteSpace(line.OtherInfo))
+        {
+            row.Add(new XAttribute("OtherInfo", line.OtherInfo.Trim()));
+        }
+
+        return row;
+    }
 
     private static string Decimal(decimal value) => value.ToString("0.00##", Wire);
 }

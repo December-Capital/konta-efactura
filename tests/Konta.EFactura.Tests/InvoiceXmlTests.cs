@@ -235,6 +235,63 @@ public sealed class InvoiceXmlTests
         Assert.Equal("10.12", XDocument.Parse(InvoiceXml.Build([Sample(Line(quantity: 3m, unitPrice: 3.375m, vatPercent: 0m))])).Descendants("Row").Single().Attribute("TotalPriceWithoutTVA")!.Value);
     }
 
+    [Fact]
+    public void Writes_a_reverse_charge_row_with_the_sign_for_its_rate_no_vat_and_the_mention()
+    {
+        // 10 t of maize at 5,000 lei: the buyer computes the 8%, the seller writes none.
+        var maize = new InvoiceLine
+        {
+            Code = "1", Name = "Porumb boabe", UnitOfMeasure = "t", Quantity = 10m, UnitPriceWithoutVat = 5000m,
+            VatPercent = 8m, ReverseCharge = true, OtherInfo = " Taxare inversă ",
+        };
+        var invoice = Sample(maize, Line());
+
+        var rows = XDocument.Parse(InvoiceXml.Build([invoice])).Descendants("Row").ToList();
+
+        // The Regulation's pct. 36^2: the sign for the rate, no VAT, the value as the total.
+        Assert.Equal("-", rows[0].Attribute("TVA")!.Value);
+        Assert.Equal("0.00", rows[0].Attribute("TotalTVA")!.Value);
+        Assert.Equal("50000.00", rows[0].Attribute("TotalPriceWithoutTVA")!.Value);
+        Assert.Equal("50000.00", rows[0].Attribute("TotalPrice")!.Value);
+        Assert.Equal("Taxare inversă", rows[0].Attribute("OtherInfo")!.Value);
+
+        // An ordinary row beside it is untouched, and carries no OtherInfo.
+        Assert.Equal("20", rows[1].Attribute("TVA")!.Value);
+        Assert.Null(rows[1].Attribute("OtherInfo"));
+
+        // The document's totals count the row's value and none of the VAT it does not carry.
+        Assert.Equal((50030m, 6m, 50036m), (invoice.TotalWithoutVat, invoice.TotalVat, invoice.TotalWithVat));
+    }
+
+    [Fact]
+    public void Rejects_a_reverse_charge_row_with_vat_without_its_mention_or_from_an_issuer_outside_vat()
+    {
+        InvoiceLine Maize(decimal? vat = null, string? mention = "Taxare inversă") => new()
+        {
+            Code = "1", Name = "Porumb boabe", UnitOfMeasure = "t", Quantity = 10m, UnitPriceWithoutVat = 5000m,
+            VatPercent = 8m, ReverseCharge = true, OtherInfo = mention, Vat = vat,
+        };
+
+        Assert.Contains("reverse charge and gives VAT", Assert.Throws<InvalidOperationException>(() => InvoiceXml.Build([Sample(Maize(vat: 4000m))])).Message, StringComparison.Ordinal);
+        Assert.Contains("no mention", Assert.Throws<InvalidOperationException>(() => InvoiceXml.Build([Sample(Maize(mention: " "))])).Message, StringComparison.Ordinal);
+
+        // A VAT of zero given by the issuer's books is the same as none.
+        Assert.Equal("0.00", XDocument.Parse(InvoiceXml.Build([Sample(Maize(vat: 0m))])).Descendants("Row").Single().Attribute("TotalTVA")!.Value);
+
+        var outsideVat = new Invoice
+        {
+            SupplierIdno = "1002600001257",
+            BuyerIdno = "1002600003354",
+            SupplierBankAccount = "22241410046",
+            BuyerBankAccount = "2224710SV12365037100",
+            DeliveryDate = new DateTimeOffset(2026, 9, 30, 0, 0, 0, TimeSpan.Zero),
+            CreationMotive = CreationMotive.Combined,
+            CorrelationId = "konta-1",
+            Lines = [Maize()],
+        };
+        Assert.Contains("only a VAT payer", Assert.Throws<InvalidOperationException>(() => InvoiceXml.Build([outsideVat])).Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(10.14, null)]
     [InlineData(10.125, null)]

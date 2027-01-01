@@ -34,6 +34,9 @@ public sealed class SchemaTests
             new InvoiceLine { Code = "1", Name = "Pâine", UnitOfMeasure = "buc", Quantity = 3m, UnitPriceWithoutVat = 7.5m, VatPercent = 8m },
             new InvoiceLine { Code = "2", Name = "Servicii", UnitOfMeasure = "ore", Quantity = 1.5m, UnitPriceWithoutVat = 400m, VatPercent = 20m },
             new InvoiceLine { Code = "3", Name = "Rotunjit altfel", UnitOfMeasure = "buc", Quantity = 3m, UnitPriceWithoutVat = 3.375m, VatPercent = 20m, Net = 10.13m, Vat = 2.03m },
+
+            // Under reverse charge: the sign for the rate and the mention in OtherInfo, both the schema's.
+            new InvoiceLine { Code = "4", Name = "Porumb boabe", UnitOfMeasure = "t", Quantity = 10m, UnitPriceWithoutVat = 5000m, VatPercent = 8m, ReverseCharge = true, OtherInfo = "Taxare inversă" },
         ],
     };
 

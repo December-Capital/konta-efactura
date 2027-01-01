@@ -172,6 +172,15 @@ Collected so you do not have to rediscover them.
     production's did not; generate from the one you call, and compare both
     (`ClientTests.Production_lacks_only_what_the_test_service_added`). Production answers its
     WSDL with `403` to the test service's registered address, so check it from elsewhere.
+21. **Reverse charge („Taxare inversă”) is written, not yet proven.** The Regulation's pct. 36^2
+    (SFS Order 121/2026, Monitorul Oficial nr. 112-115 of 12.03.2026, in force from 1 January
+    2026) has a VAT payer leave columns 10.6 and 10.7 with the sign „–” and put the operation's
+    value in 10.8. `InvoiceLine.ReverseCharge` writes `TVA="-"`, `TotalTVA="0.00"` (the schema
+    requires a decimal there), the value as `TotalPrice`, and the mention the caller gives in
+    `OtherInfo` (column 10.9). Valid against the schema; **never sent**: `TVA="-"` crashed the
+    test service for an issuer that was not a VAT payer (trap 11). Try it with a VAT payer's API
+    user before relying on it: one `Test` call first, and stop at the first refusal. The reader
+    returns a row's `OtherInfo` as written (`EFacturaDocumentLine.OtherInfo`).
 
 ## Contributing
 

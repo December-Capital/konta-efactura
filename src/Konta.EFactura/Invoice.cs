@@ -73,6 +73,13 @@ public sealed class Invoice
         foreach (var line in Lines)
         {
             line.Validate();
+
+            // Pct. 36^2 of the Regulation speaks of the mention applied "de către un plătitor de
+            // TVA": an issuer outside VAT has no rate to leave out.
+            if (line.ReverseCharge && CreationMotive is not (CreationMotive.Delivery or CreationMotive.NonDelivery))
+            {
+                throw new InvalidOperationException($"Line '{line.Name}' is under reverse charge, which only a VAT payer's invoice (CreationMotive 4 or 5) carries.");
+            }
         }
     }
 
@@ -159,11 +166,36 @@ public sealed class InvoiceLine
     /// <summary>The line's VAT as the issuer's books hold it; see <see cref="Net"/>.</summary>
     public decimal? Vat { get; init; }
 
+    /// <summary>
+    /// True for a delivery under reverse charge (Fiscal Code art. 101^7, 101^9: the buyer
+    /// computes the VAT). The Regulation of SIA e-Factura, pct. 36^2 (SFS Order 121/2026, in force
+    /// from 1 January 2026): "coloana 10.6 „Cota TVA, %” și coloana 10.7 „Suma totală a TVA, lei”
+    /// nu se completează, indicându-se semnul „–”, iar în coloana 10.8 se înscrie valoarea totală
+    /// a operațiunii". The row is written with <see cref="NoRate"/> for <c>TVA</c>, no VAT, and
+    /// the line's value as its total; <see cref="VatPercent"/> is not written.
+    /// <para>
+    /// The schema has <c>TotalTVA</c> as a required decimal, so the row carries <c>0.00</c> there.
+    /// Not yet tried against the service: <c>TVA="-"</c> crashed the test service for an issuer
+    /// that was not a VAT payer (PROTOCOL.md, trap 11), and a VAT payer's was never sent.
+    /// </para>
+    /// </summary>
+    public bool ReverseCharge { get; init; }
+
+    /// <summary>
+    /// The row's "Altă informație" (column 10.9, <c>OtherInfo</c>). Under reverse charge, the
+    /// mention the invoice instruction prescribes for that column („Taxare inversă”, OMF 118/2017
+    /// pct. 11 subpct. 19)), given by the caller in the instruction's words: required then.
+    /// </summary>
+    public string? OtherInfo { get; init; }
+
+    /// <summary>What <c>TVA</c> holds on a row that states no rate: SFS's classifier code <c>-</c>.</summary>
+    public const string NoRate = "-";
+
     /// <summary>Line total excluding VAT.</summary>
     public decimal TotalWithoutVat => Net ?? Round(Quantity * UnitPriceWithoutVat);
 
-    /// <summary>Line VAT.</summary>
-    public decimal VatAmount => Vat ?? Round(TotalWithoutVat * VatPercent / 100m);
+    /// <summary>Line VAT: none under reverse charge, where the buyer computes it.</summary>
+    public decimal VatAmount => ReverseCharge ? 0m : Vat ?? Round(TotalWithoutVat * VatPercent / 100m);
 
     /// <summary>Line total including VAT.</summary>
     public decimal TotalWithVat => TotalWithoutVat + VatAmount;
@@ -198,7 +230,26 @@ public sealed class InvoiceLine
         // An amount given by the issuer is any rounding to the ban of what the line works out to, so
         // at most half a ban from it; anything further is a different line.
         AssertRounded(Net, Quantity * UnitPriceWithoutVat, nameof(Net));
-        AssertRounded(Vat, TotalWithoutVat * VatPercent / 100m, nameof(Vat));
+
+        if (ReverseCharge)
+        {
+            // The seller writes the mention and no VAT: a VAT amount on such a row, or a row
+            // without the mention, is not a reverse-charge row.
+            if (Vat is not null and not 0m)
+            {
+                throw new InvalidOperationException(
+                    string.Create(CultureInfo.InvariantCulture, $"Line '{Name}' is under reverse charge and gives VAT {Vat}; the buyer computes it, the seller writes none."));
+            }
+
+            if (string.IsNullOrWhiteSpace(OtherInfo))
+            {
+                throw new InvalidOperationException($"Line '{Name}' is under reverse charge and carries no mention in OtherInfo.");
+            }
+        }
+        else
+        {
+            AssertRounded(Vat, TotalWithoutVat * VatPercent / 100m, nameof(Vat));
+        }
 
         // Sign consistency: a negative quantity must yield a negative line total. The integration
         // guide's own worked example gets this wrong, so it is worth asserting.
